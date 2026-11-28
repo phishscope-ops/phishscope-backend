@@ -6,7 +6,8 @@ from datetime import datetime, timezone
 
 from sqlalchemy.orm import Session
 
-from app.analysis.trusted import trusted_platform
+import asyncio
+from app.analysis.trusted import trusted_platform, all_first_party
 from app.analysis.classifier import classify
 from app.analysis.domain_intel import gather_domain_intel
 from app.analysis.email_headers import email_findings, header_checks, parse_eml
@@ -40,7 +41,15 @@ def _add_evidence(db: Session, analysis_id, source, provider, etype, state, data
     db.commit()
 
 
+_ANALYSIS_SLOTS = asyncio.Semaphore(3)  # سقف التوازي: حماية ذاكرة الخطة المجانية
+
+
 async def run_analysis(db: Session, analysis: Analysis) -> Analysis:
+    async with _ANALYSIS_SLOTS:
+        return await _run_analysis(db, analysis)
+
+
+async def _run_analysis(db: Session, analysis: Analysis) -> Analysis:
     start = time.perf_counter()
     analysis.status = ScanStatus.processing
     db.flush()
@@ -150,6 +159,11 @@ async def run_analysis(db: Session, analysis: Analysis) -> Analysis:
                 if plat:  # منصة معروفة: الموديل اللغوي بيغلط في روابط السوشيال الطويلة
                     mf = {"rule": "ML_TRUSTED_PLATFORM_DISCOUNT", "weight": 0,
                           "detail": f"الرابط على منصة معروفة ({plat}): تم تجاهل توقع الموديل اللغوي"}
+            if mf and mf["rule"] == "ML_PHISHING" and urls:
+                brand = all_first_party(urls)
+                if brand:  # رابط رسمي لبراند معروف: توقع الموديل بيغلط في روابط التتبع الطويلة
+                    mf = {"rule": "ML_FIRST_PARTY_BRAND_DISCOUNT", "weight": 0,
+                          "detail": f"كل الروابط على موقع رسمي ({brand}): تم تجاهل توقع الموديل"}
             if mf:
                 findings.append(mf)
 

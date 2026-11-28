@@ -71,3 +71,22 @@ class TrustedTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FirstPartyBrandTests(unittest.TestCase):
+    def test_ok(self):
+        from app.analysis.trusted import first_party_brand as f
+        for u in ["https://www.amazon.com/progress-tracker/package/ref=ppx?itemId=abc&orderId=114-1",
+                  "https://www.dhl.com/global-en/home/tracking.html?tracking-id=123", "https://account.microsoft.com/activity",
+                  "https://www.noon.com/egypt-en/account/orders/", "https://www.paypal.com/myaccount/transactions/"]:
+            self.assertIsNotNone(f(u), u)
+
+    def test_not(self):
+        from app.analysis.trusted import first_party_brand as f, all_first_party
+        for u in ["http://www.amazon.com/x", "https://amazon.com.evil.tk/x", "https://amazon-secure-login.tk/verify",
+                  "https://www.amazon.com@evil.tk/x", "https://www.amazon.com/gp/r.html?U=https%3A%2F%2Fevil.tk%2F",
+                  "https://evil.amazon.com.example.org/", "https://sub.paypal.com/x", "https://paypal.com.secure-update.ml/login",
+                  "https://www.amazon.com:8443/x", "https://bit.ly/3xYzFree", "https://docs.google.com/document/d/abc/edit"]:
+            self.assertIsNone(f(u), u)
+        self.assertIsNone(all_first_party(["https://www.amazon.com/x", "http://amazon-secure-login.tk/verify"]))
+        self.assertIsNone(all_first_party([]))

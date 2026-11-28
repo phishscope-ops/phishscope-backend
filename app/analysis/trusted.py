@@ -75,3 +75,45 @@ def trusted_platform(url: str) -> str | None:
         if not _platform_of(th):
             return None  # redirector/continue= carrying a foreign target: no discount
     return plat
+
+
+# First-party hosts of well-known shipping/shopping/payment brands. Exact apex or one of a few
+# well-known service labels only (no wildcard subdomains: user-content subdomains stay unlisted).
+BRAND_APEX = (
+    "amazon.com", "amazon.eg", "dhl.com", "fedex.com", "ups.com", "aramex.com",
+    "apple.com", "netflix.com", "paypal.com", "microsoft.com", "ebay.com",
+    "noon.com", "jumia.com.eg", "talabat.com", "uber.com", "booking.com",
+    "vodafone.com.eg", "etsy.com", "aliexpress.com",
+)
+_BRAND_LABELS = ("", "www.", "m.", "web.", "secure.", "account.", "accounts.", "mytrips.")
+
+
+def first_party_brand(url: str) -> str | None:
+    """Brand apex if the URL is https, has no userinfo, sits on an exact brand host and carries
+    no foreign URL in its query/fragment. Lookalikes (amazon.com.evil.tk, amazon-secure.tk) fail."""
+    try:
+        p = urlparse(url)
+    except ValueError:
+        return None
+    if p.scheme != "https" or "@" in p.netloc or not p.hostname or p.port not in (None, 443):
+        return None
+    host = p.hostname.lower().rstrip(".")
+    for d in BRAND_APEX:
+        for lab in _BRAND_LABELS:
+            if host == lab + d:
+                for target in _embedded_urls(p):
+                    try:
+                        th = (urlparse(target).hostname or "").lower().rstrip(".")
+                    except ValueError:
+                        return None
+                    if not any(th == l + b for b in BRAND_APEX for l in _BRAND_LABELS):
+                        return None
+                return d
+    return None
+
+
+def all_first_party(urls: list[str]) -> str | None:
+    if not urls:
+        return None
+    brands = [first_party_brand(u) for u in urls]
+    return brands[0] if all(brands) else None
