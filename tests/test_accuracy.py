@@ -46,6 +46,17 @@ class AccuracyTests(unittest.TestCase):
         f=sms_context_findings('ربحت جائزة 500 جنيه', ['http://example.tk'], [{'rule':'SUSPICIOUS_TLD'}])
         self.assertEqual(f[0]['weight'],25)
 
+    def test_abused_tld_support_lure_is_flagged(self):
+        for u in ('https://cib-support.cfd/login', 'http://microsoft-support.cfd', 'https://paypal-verify.sbs/pay'):
+            f = sms_context_findings('Your account has a problem', [u], [])
+            self.assertEqual([x['rule'] for x in f], ['SMS_ABUSED_TLD_LURE'], u)
+            self.assertEqual(f[0]['weight'], 30)
+
+    def test_abused_tld_backstop_does_not_hit_normal_links(self):
+        for u in ('https://www.amazon.com/gp/css/order-history', 'https://www.cibeg.com/en/', 'https://example.cfd/',
+                  'https://support.microsoft.com/en-us', 'https://drive.google.com/file/d/abc/view', 'https://my-shop.vip/'):
+            self.assertEqual(sms_context_findings('Your order has shipped', [u], []), [], u)
+
     def test_schemeless_free_tld(self):
         self.assertEqual(extract_urls('عرض vodafone-cash-win.tk/claim'), ['vodafone-cash-win.tk/claim'])
 

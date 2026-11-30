@@ -100,11 +100,33 @@ def is_arabic_sms(text: str) -> bool:
     return arabic >= 5 and arabic / max(len(letters), 1) >= 0.2
 
 
+# Cheap new gTLDs heavily abused for brand "support/pay/verify" lures. Kept separate from url_features.SUSPICIOUS_TLDS
+# on purpose: that set is a model input, changing it would change the URL model's features.
+ABUSED_LURE_TLDS = {"cfd", "sbs", "icu", "cyou", "buzz", "bond", "rest", "monster", "vip", "pw", "lol", "quest"}
+LURE_HOST_WORDS = ("support", "pay", "verify", "secure", "login", "billing", "refund", "help", "account",
+                   "update", "unlock", "service", "customs", "claim", "wallet", "confirm")
+
+
+def abused_tld_lure(urls: list[str]) -> str | None:
+    """A link on an abused cheap TLD whose host carries a support/pay/verify style word."""
+    for u in urls:
+        ext = tldextract.extract(u)
+        if ext.suffix.lower() in ABUSED_LURE_TLDS:
+            host = f"{ext.subdomain}.{ext.domain}".lower()
+            if any(w in host for w in LURE_HOST_WORDS):
+                return f"{ext.domain}.{ext.suffix}".lower()
+    return None
+
+
 def sms_context_findings(text: str, urls: list[str], findings: list[dict]) -> list[dict]:
     """A money/prize lure corroborated by an unsafe destination, not keywords alone."""
     prize = any(w in text.lower() for w in ("جائزة", "جايزة", "ربحت", "كسبت", "prize", "winner"))
     money = bool(re.search(r"(جنيه|ج\.م|egp|\$|usd)", text.lower()))
     unsafe = any(f.get("rule") in {"NO_DNS", "SUSPICIOUS_TLD", "BRAND_SPOOF", "IP_HOST", "PUNYCODE"} for f in findings)
+    out = []
     if urls and prize and money and unsafe:
-        return [{"rule": "SMS_PRIZE_UNSAFE_DESTINATION", "detail": "وعد بجائزة مالية مع رابط له مؤشرات خطورة مستقلة", "weight": 25}]
-    return []
+        out.append({"rule": "SMS_PRIZE_UNSAFE_DESTINATION", "detail": "وعد بجائزة مالية مع رابط له مؤشرات خطورة مستقلة", "weight": 25})
+    hit = abused_tld_lure(urls) if urls else None
+    if hit:
+        out.append({"rule": "SMS_ABUSED_TLD_LURE", "detail": f"الرابط على امتداد كتير بيستخدم في التصيد ({hit}) واسم الدومين فيه كلمة دعم/دفع/تحقق", "weight": 30})
+    return out
