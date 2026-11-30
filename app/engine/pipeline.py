@@ -41,12 +41,12 @@ def _add_evidence(db: Session, analysis_id, source, provider, etype, state, data
     db.commit()
 
 
-_ANALYSIS_SLOTS = asyncio.Semaphore(3)  # سقف التوازي: حماية ذاكرة الخطة المجانية
+# سقف التوازي في app/api/analyze.py (threading.Semaphore): الـ background tasks بتشتغل في threads
+# منفصلة وكل واحدة بتعمل event loop خاص، فـ asyncio.Semaphore مشترك كان بيعلّق كل الفحوصات بعد أول واحدة.
 
 
 async def run_analysis(db: Session, analysis: Analysis) -> Analysis:
-    async with _ANALYSIS_SLOTS:
-        return await _run_analysis(db, analysis)
+    return await _run_analysis(db, analysis)
 
 
 async def _run_analysis(db: Session, analysis: Analysis) -> Analysis:

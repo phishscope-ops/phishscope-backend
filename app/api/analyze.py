@@ -1,5 +1,6 @@
 """Analysis endpoints: POST /api/analyze + History + Result + Report (Person 1 & 2)."""
 import hashlib
+import threading
 import uuid
 from datetime import datetime, timedelta, timezone
 
@@ -50,9 +51,12 @@ async def analyze(request: Request, body: AnalyzeIn, background: BackgroundTasks
     return AnalyzeOut(analysis_id=analysis.id, status=analysis.status)
 
 
+_ANALYSIS_SLOTS = threading.Semaphore(3)  # سقف التوازي: حماية ذاكرة الخطة المجانية
+
+
 def _run_in_new_session(analysis_id: uuid.UUID) -> None:
     import asyncio
-    with SessionLocal() as db:
+    with _ANALYSIS_SLOTS, SessionLocal() as db:
         analysis = db.get(Analysis, analysis_id)
         if not analysis:
             return
