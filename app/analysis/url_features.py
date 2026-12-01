@@ -7,6 +7,20 @@ import tldextract
 
 SHORTENERS = {"bit.ly", "tinyurl.com", "t.co", "goo.gl", "ow.ly", "is.gd", "cutt.ly", "rb.gy", "shorturl.at"}
 SUSPICIOUS_TLDS = {"zip", "mov", "top", "xyz", "click", "link", "live", "country", "kim", "work", "gq", "tk", "ml", "cf", "ga"}
+# Cheap new gTLDs heavily abused for phishing lures (union with sms_text.ABUSED_LURE_TLDS family).
+# Model input: only changes meaning together with a retrained URL model + backend deploy.
+ABUSED_TLDS = {"cfd", "sbs", "icu", "cyou", "buzz", "bond", "rest", "monster", "vip", "pw", "lol", "quest",
+               "shop", "online", "site", "support", "help", "cc", "info"}
+# User-content hosting platforms: subdomains belong to arbitrary users, not the operator.
+UGC_HOSTS = {"blogspot.com", "wordpress.com", "github.io", "web.app", "firebaseapp.com",
+             "weebly.com", "wixsite.com", "tumblr.com", "medium.com", "godaddysites.com",
+             "000webhostapp.com", "squarespace.com", "netlify.app", "vercel.app", "pages.dev",
+             "herokuapp.com", "azurewebsites.net", "blogspot.com.eg"}
+# Vetted first-party brand apexes (mirror of trusted.py BRAND_APEX); lookalikes fail exact match.
+KNOWN_BRAND_APEX = {"amazon.com", "amazon.eg", "dhl.com", "fedex.com", "ups.com", "aramex.com",
+                    "apple.com", "netflix.com", "paypal.com", "microsoft.com", "ebay.com",
+                    "noon.com", "jumia.com.eg", "talabat.com", "uber.com", "booking.com",
+                    "vodafone.com.eg", "etsy.com", "aliexpress.com"}
 BRAND_KEYWORDS = ["paypal", "facebook", "instagram", "whatsapp", "telegram", "apple", "icloud", "microsoft",
                   "office365", "outlook", "google", "amazon", "netflix", "bank", "vodafone", "orange", "etisalat",
                   "we.eg", "nbe", "cbe", "banquemisr", "fawry", "instapay", "poste"]
@@ -53,6 +67,9 @@ def extract_url_features(url: str) -> dict:
         "non_ascii": int(any(ord(c) > 127 for c in url)),
         "is_shortener": int(domain in SHORTENERS),
         "suspicious_tld": int(ext.suffix.lower() in SUSPICIOUS_TLDS),
+        "abused_tld": int(ext.suffix.lower() in ABUSED_TLDS),
+        "ugc_host": int(host not in (domain, "www." + domain) and (domain in UGC_HOSTS or ext.suffix.lower() in UGC_HOSTS)),
+        "known_brand_host": int(domain.lower() in KNOWN_BRAND_APEX),
         "tld_length": len(ext.suffix),
         "url_depth": len([p for p in (parsed.path or "").split("/") if p]),
     }
