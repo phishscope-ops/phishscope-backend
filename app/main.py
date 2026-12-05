@@ -2,6 +2,7 @@
 import logging
 
 from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
@@ -19,6 +20,17 @@ app = FastAPI(title="PhishScope API", version="0.1.0",
               description="Cybersecurity Analysis & Automation - One Link. Full Investigation.")
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+
+# واجهة الويب (موقع الفحص) بتكلم الـ API من origin تاني، فلازم CORS.
+# مفيش كوكيز هنا: التوكن بيتبعت في هيدر Authorization، فـ "*" مش بيفتح حاجة زيادة.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[o.strip() for o in settings.cors_origins.split(",") if o.strip()],
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "X-Refresh-Token"],
+    max_age=600,
+)
 
 app.include_router(auth.router)
 app.include_router(auth.users_router)
