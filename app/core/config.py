@@ -28,6 +28,7 @@ class Settings(BaseSettings):
     telegram_webhook_secret: str = ""
 
     rate_limit_analyze: str = "30/minute"
+    cors_origins: str = "*"  # comma separated origins, "*" for any (no cookies used)
 
 
 settings = Settings()
