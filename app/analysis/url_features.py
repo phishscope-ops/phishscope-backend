@@ -21,6 +21,8 @@ KNOWN_BRAND_APEX = {"amazon.com", "amazon.eg", "dhl.com", "fedex.com", "ups.com"
                     "apple.com", "netflix.com", "paypal.com", "microsoft.com", "ebay.com",
                     "noon.com", "jumia.com.eg", "talabat.com", "uber.com", "booking.com",
                     "vodafone.com.eg", "etsy.com", "aliexpress.com"}
+# ccTLDs disproportionately used for throwaway phishing hosts (feature only, the model weighs it).
+RISKY_CC = {"my", "cc", "tk", "ml", "ga", "cf", "gq", "su", "ws"}
 BRAND_KEYWORDS = ["paypal", "facebook", "instagram", "whatsapp", "telegram", "apple", "icloud", "microsoft",
                   "office365", "outlook", "google", "amazon", "netflix", "bank", "vodafone", "orange", "etisalat",
                   "we.eg", "nbe", "cbe", "banquemisr", "fawry", "instapay", "poste"]
@@ -74,6 +76,20 @@ def extract_url_features(url: str) -> dict:
         "url_depth": len([p for p in (parsed.path or "").split("/") if p]),
     }
     host_and_path = (host + " " + path_q).lower()
+    # لُغة اللينك: عدد كلمات الإغراء في الهوست نفسه (مش في الساب دومين بس)
+    lure_host = sum(1 for w in SUSPICIOUS_WORDS if w in host)
+    lure_path = sum(1 for w in SUSPICIOUS_WORDS if w in path_q.lower())
+    reg_label = ext.domain or ""
+    feats.update({
+        "host_lure_count": lure_host,
+        "path_lure_count": lure_path,
+        "host_multi_lure": int(lure_host >= 2),
+        "reg_label_len": len(reg_label),
+        "reg_label_alpha_only": int(reg_label.isalpha()) if reg_label else 0,
+        "longest_label_len": max((len(lb) for lb in labels), default=0),
+        "num_host_words": len([w for w in re.split(r"[^a-z0-9]+", host) if w]),
+        "risky_cc_tld": int(ext.suffix.lower() in RISKY_CC),
+    })
     for kw in BRAND_KEYWORDS:
         feats[f"brand_{kw.replace('.', '_')}"] = int(kw in host_and_path)
     for w in SUSPICIOUS_WORDS:
@@ -110,6 +126,10 @@ def static_url_findings(url: str, feats: dict) -> list[dict]:
         add("DEEP_SUBDOMAINS", f"{feats['num_subdomains']} subdomains", 10)
     if feats["host_entropy"] > 4.2:
         add("HIGH_ENTROPY_HOST", "اسم الدومين عشوائي الشكل (DGA-like)", 20)
+    # دومين مبني من كلمات إغراء: policysupportverified.my — مش براند، طويل، وفيه أكتر من كلمة
+    lure = feats.get("host_lure_count", 0)
+    if not feats["known_brand_host"] and lure >= 1 and feats.get("reg_label_len", 0) >= 14:
+        add("LURE_WORD_DOMAIN", "الدومين نفسه مبني من كلمات إغراء (support/verify/secure) ومش براند معروف", 40)
     if feats["word_verify"] or feats["word_suspend"] or feats["word_confirm"]:
         add("URGENCY_WORDS", "كلمات تصيد شائعة في اللينك (verify/suspend/confirm)", 10)
     return findings
