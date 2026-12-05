@@ -46,6 +46,11 @@ URGENCY_AR = ["فورا", "فوراً", "عاجل", "حسابك", "اتوقف", 
 URGENCY_EN = ["urgent", "verify", "suspended", "locked", "account", "winner", "prize", "congratulations",
               "claim", "free", "click", "confirm", "update", "billing", "refund", "password", "expire"]
 PHONE_RE = re.compile(r"(?:\+?\d[\d\s-]{7,}\d)")
+# بريميوم SMS / رناتون / دعوات محادثة: نمط شايع في السبام مش مربوط برسالة بعينها
+PREMIUM_MARKERS = ["cst std", "ntwk chg", "std ntwk", "reply stop", "stop to", "txt stop", "ringtone",
+                   "tones", "txt to", "text no", "txt no"]
+ADULT_HITS = ["girls", "dating service", "singles", "sexy", "horny", "live chat", "hunks", "gigolo",
+              "lapdancer", "fantasies", "adult "]
 
 
 def extract_sms_features(text: str, urls: list[str]) -> dict:
@@ -62,6 +67,16 @@ def extract_sms_features(text: str, urls: list[str]) -> dict:
         "num_exclaim": text.count("!"),
     }
     vocab = _load_vocab()
+    words = lower.split()
+    feats.update({
+        "has_currency_symbol": int(bool(re.search(r"[£€$Â¥]|gbp|usd|egp|جنيه", text))),
+        "premium_hits": sum(1 for w in PREMIUM_MARKERS if w in lower),
+        "adult_hits": sum(1 for w in ADULT_HITS if w in lower),
+        "word_count": len(words),
+        "avg_word_len": round(sum(len(w) for w in words) / max(len(words), 1), 2),
+        "digit_ratio": round(sum(c.isdigit() for c in text) / max(len(text), 1), 4),
+        "has_bare_www": int("www." in lower and not urls),
+    })
     if vocab:
         toks = set(_TOKEN_RE.findall(lower))
         for w in vocab:
@@ -91,6 +106,11 @@ def sms_findings(feats: dict) -> list[dict]:
         add("SMS_PHONE_AND_LINK", "رقم تليفون ولينك في نفس الرسالة", 10)
     if feats["has_currency"] and feats["num_urls"] > 0:
         add("SMS_MONEY_LINK", "مبلغ مالي مع لينك", 10)
+    # خدمة SMS بريميوم/اشتراك (رناتون، خصم من الرصيد، "ابعت كلمة كذا") مش رسالة شخصية
+    if feats.get("premium_hits", 0) >= 1:
+        add("PREMIUM_SMS", "رسالة خدمة/اشتراك مدفوع (رناتون أو خصم من الرصيد) مش رسالة شخصية", 40)
+    if feats.get("adult_hits", 0) >= 1 and feats["length"] <= 60:
+        add("ADULT_SPAM", "رسالة إعلان/دعوة محادثة مدفوعة قصيرة، مش رسالة شخصية", 40)
     return findings
 
 
