@@ -5,7 +5,10 @@
 - موديل مش موجود أو فشل → state = unavailable (مش SAFE أبداً).
 - probability خارج [0,1] أو نسخة مش active → النتيجة مرفوضة (AI/ML Result Validation).
 """
+import base64
+import io
 import json
+import logging
 import time
 from pathlib import Path
 
@@ -15,7 +18,26 @@ from sqlalchemy.orm import Session
 
 from app.models import EvidenceSource, EvidenceState, ModelRegistry, MLPrediction, ScanType
 
+log = logging.getLogger("phishscope.ml")
+
 _cache: dict[str, object] = {}
+
+
+def _b64_parts(path: Path) -> list[Path]:
+    """أجزاء الموديل النصية: <file>.b64.part1..N — بديل عن رفع ملف ثنائي على GitHub."""
+    return sorted(path.parent.glob(path.name + ".b64.part*"))
+
+
+def _load_b64(path: Path):
+    parts = _b64_parts(path)
+    if not parts:
+        return None
+    try:
+        data = "".join(p.read_text(encoding="utf-8").strip() for p in parts)
+        return joblib.load(io.BytesIO(base64.b64decode(data)))
+    except Exception as exc:  # فك الترميز فشل → نرجع للملف الثنائي لو موجود
+        log.warning("base64 model parts unreadable for %s: %s", path.name, exc)
+        return None
 
 
 def _load(artifact_uri: str):
@@ -23,7 +45,13 @@ def _load(artifact_uri: str):
         path = Path(artifact_uri)
         if not path.is_absolute():
             path = Path(__file__).resolve().parents[2] / artifact_uri
-        _cache[artifact_uri] = joblib.load(path)
+        # النصي المتحكم فيه الأول (أجزاء base64)، والملف الثنائي احتياطي
+        obj = _load_b64(path)
+        if obj is not None:
+            log.info("model %s loaded from base64 parts (%d)", path.name, len(_b64_parts(path)))
+        else:
+            obj = joblib.load(path)
+        _cache[artifact_uri] = obj
     return _cache[artifact_uri]
 
 
