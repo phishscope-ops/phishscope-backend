@@ -67,8 +67,8 @@ async def analyze(request: Request, body: AnalyzeIn, background: BackgroundTasks
 _ANALYSIS_SLOTS = threading.Semaphore(2)
 _PENDING = {"n": 0}
 _PENDING_LOCK = threading.Lock()
-MAX_PENDING = 12          # تحليلين شغالين + 10 مستنيين في الطابور
-QUEUE_WAIT_SECONDS = 25   # أقصى استنى في الطابور قبل ما الفحص يتقفل برسالة واضحة
+MAX_PENDING = 6           # تحليلين شغالين + 4 مستنيين في الطابور
+QUEUE_WAIT_SECONDS = 60   # استنى كفاية إن الفحص المستني يخلص، وأبعد من كده 503
 
 
 def _run_in_new_session(analysis_id: uuid.UUID) -> None:
