@@ -41,27 +41,59 @@ async def analyze(request: Request, body: AnalyzeIn, background: BackgroundTasks
     if existing:
         return AnalyzeOut(analysis_id=existing.id, status=existing.status)
 
-    analysis = Analysis(user_id=user.id,
-                        input_type=body.input_type or classify(body.content),
-                        raw_input=body.content, normalized_input=body.content[:2000],
-                        request_hash=req_hash)
-    db.add(analysis)
-    db.commit()
+    # طابور محدود: لو الخدمة مشغولة جداً نرفض بسرعة برسالة واضحة بدل ما الذاكرة تنفجر
+    with _PENDING_LOCK:
+        if _PENDING["n"] >= MAX_PENDING:
+            raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                                detail="الخدمة مشغولة دلوقتي، جرّب تاني بعد ثواني",
+                                headers={"Retry-After": "5"})
+        _PENDING["n"] += 1
+    try:
+        analysis = Analysis(user_id=user.id,
+                            input_type=body.input_type or classify(body.content),
+                            raw_input=body.content, normalized_input=body.content[:2000],
+                            request_hash=req_hash)
+        db.add(analysis)
+        db.commit()
+    except Exception:
+        with _PENDING_LOCK:
+            _PENDING["n"] = max(0, _PENDING["n"] - 1)
+        raise
     background.add_task(_run_in_new_session, analysis.id)
     return AnalyzeOut(analysis_id=analysis.id, status=analysis.status)
 
 
-_ANALYSIS_SLOTS = threading.Semaphore(3)  # سقف التوازي: حماية ذاكرة الخطة المجانية
+# سقف التوازي + طابور محدود: الخطة المجانية 512MB، وأكتر من تحليلين مع بعض بيوصلها للسقف
+_ANALYSIS_SLOTS = threading.Semaphore(2)
+_PENDING = {"n": 0}
+_PENDING_LOCK = threading.Lock()
+MAX_PENDING = 12          # تحليلين شغالين + 10 مستنيين في الطابور
+QUEUE_WAIT_SECONDS = 25   # أقصى استنى في الطابور قبل ما الفحص يتقفل برسالة واضحة
 
 
 def _run_in_new_session(analysis_id: uuid.UUID) -> None:
     import asyncio
-    with _ANALYSIS_SLOTS, SessionLocal() as db:
-        analysis = db.get(Analysis, analysis_id)
-        if not analysis:
+    got = _ANALYSIS_SLOTS.acquire(timeout=QUEUE_WAIT_SECONDS)
+    try:
+        if not got:
+            # الطابور طويل: نقفل الفحص برسالة واضحة بدل ما نعلّقه للأبد
+            with SessionLocal() as db:
+                a = db.get(Analysis, analysis_id)
+                if a and a.status != ScanStatus.done:
+                    a.status = ScanStatus.failed
+                    db.commit()
             return
-        asyncio.run(run_analysis(db, analysis))
-        db.commit()
+        with SessionLocal() as db:
+            analysis = db.get(Analysis, analysis_id)
+            if not analysis:
+                return
+            asyncio.run(run_analysis(db, analysis))
+            db.commit()
+    finally:
+        if got:
+            _ANALYSIS_SLOTS.release()
+        with _PENDING_LOCK:
+            _PENDING["n"] = max(0, _PENDING["n"] - 1)
 
 
 def _to_result(db: Session, a: Analysis) -> ResultOut:
