@@ -18,6 +18,27 @@ def health():
     return {"status": "ok", "service": "phishscope-backend"}
 
 
+@router.get("/warmup")
+def warmup(db: Session = Depends(get_db)):
+    """تسخين قبل أي عرض: بيحمّل الموديلات النشطة في الذاكرة ويرجّع نسخها.
+
+    السيرفر المجاني بينام بعد ~15 دقيقة خمول، وأول طلب بعد النوم بياخد من ثواني
+    لعشرات الثواني. ضرب الـ endpoint ده قبل الـ demo بيخلي أول فحص حقيقي سريع.
+    """
+    from app.engine import ml_client
+    from app.models import ModelRegistry
+
+    out: dict[str, str] = {}
+    rows = db.execute(select(ModelRegistry).where(ModelRegistry.is_active.is_(True))).scalars()
+    for row in rows:
+        try:
+            ml_client._load(row.artifact_uri)
+            out[f"{row.name}_v{row.version}"] = "ok"
+        except Exception as exc:  # مابنوقعش الـ endpoint: بنرجّع الخطأ كنص
+            out[f"{row.name}_v{row.version}"] = f"error: {exc}"
+    return out
+
+
 @router.get("/dashboard/stats", response_model=DashboardStats)
 def dashboard(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     set_rls_context(db, user.id, user.role.value)
