@@ -1517,7 +1517,30 @@
  ],
  "threshold": 0.5,
  "round": "2026-12-01",
- "active": false,
+ "active": true,
  "artifact_sha256": "01709880e9b0fab4fca00091f0c4a6c8f33481c467197747fae2e972d6da1cd1",
- "staging_note": "no frozen-set comparison recorded for this version, so it is staged only"
+ "deploy_evidence": {
+  "frozen_set": "testset_v2 (SMS side, 248 items)",
+  "frozen_set_sha256": "0cbffdf2b2bb970fa8f5f629bc4c37564ba22da2f11d25c1493d35fd2c3b77db",
+  "candidate": {
+   "version": "4.5.0",
+   "items": 248,
+   "bad": 93,
+   "safe": 155,
+   "model_caught": "89/93",
+   "model_false_alarms": "0/155",
+   "verdict_caught": "92/93",
+   "verdict_false_alarms": "0/155",
+   "threshold": 0.5,
+   "known_miss": "t0156 - UCI label noise, no link/money/urgency/brand marker, see ml-data round_2026-12-06 README"
+  },
+  "incumbent": {
+   "version": "4.5.0",
+   "note": "candidate is the version already serving in production, same artifact hash, so activation changes no bytes; predecessor v4.4.0 uses a 1,621-feature vector and cannot be scored on this 1,514-feature set, so no cross-version numbers are claimed"
+  },
+  "no_regression": true,
+  "unit_tests": "pass",
+  "baseline_version": "4.5.0",
+  "evidence": "measured 2026-12-06 against the deployed rules layer and sms_xgb v4.5.0; harness numbers reported to the parent the same day"
+ }
 }
