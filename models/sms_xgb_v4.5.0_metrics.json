@@ -1517,5 +1517,7 @@
  ],
  "threshold": 0.5,
  "round": "2026-12-01",
- "active": true
+ "active": false,
+ "artifact_sha256": "01709880e9b0fab4fca00091f0c4a6c8f33481c467197747fae2e972d6da1cd1",
+ "staging_note": "no frozen-set comparison recorded for this version, so it is staged only"
 }
