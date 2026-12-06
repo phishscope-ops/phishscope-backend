@@ -53,6 +53,15 @@ def startup() -> None:
         from app import models as m
         Base.metadata.create_all(engine, tables=[
             m.AlertPrefs.__table__, m.Alert.__table__, m.TelegramLinkCode.__table__])
+    # تسجيل/تفعيل الموديلات من ملفات metrics المرفوعة (بدون أي تعديل يدوي على الداتابيز).
+    # لو حصل أي خطأ، الموديل الشغال بيفضل زي ما هو.
+    from app.core.database import SessionLocal
+    from app.engine.model_sync import sync_models
+    try:
+        with SessionLocal() as db:
+            log.info("model sync: %s", sync_models(db))
+    except Exception:
+        log.exception("model registry sync failed; keeping the current active models")
     log.info("PhishScope backend started. Docs: /docs")
 
 
