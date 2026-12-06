@@ -111,5 +111,27 @@
   "xgboost": "2.1.3",
   "numpy": "2.1.3"
  },
- "active": true
+ "active": true,
+ "artifact_sha256": "cd221c55fabe2650fb48d7fb40f846238fe474eb086073fc88579d5bd326680d",
+ "deploy_evidence": {
+  "frozen_set": "testset_v2",
+  "frozen_set_sha256": "0cbffdf2b2bb970fa8f5f629bc4c37564ba22da2f11d25c1493d35fd2c3b77db",
+  "candidate": {
+   "real_recall": "135/140",
+   "real_fp": "0/180",
+   "synth_scam": "33/33",
+   "synth_legit_fp": "0/55"
+  },
+  "incumbent": {
+   "version": "1.2.0",
+   "real_recall": "133/140",
+   "real_fp": "0/180",
+   "synth_scam": "33/33",
+   "synth_legit_fp": "0/55"
+  },
+  "no_regression": true,
+  "unit_tests": "pass",
+  "baseline_version": "1.2.0",
+  "evidence": "ml/round_2026-12-05 and ml/round_2026-12-06 in phishscope-ml-data"
+ }
 }
