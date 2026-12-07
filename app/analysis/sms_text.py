@@ -46,6 +46,19 @@ URGENCY_AR = ["فورا", "فوراً", "عاجل", "حسابك", "اتوقف", 
 URGENCY_EN = ["urgent", "verify", "suspended", "locked", "account", "winner", "prize", "congratulations",
               "claim", "free", "click", "confirm", "update", "billing", "refund", "password", "expire"]
 PHONE_RE = re.compile(r"(?:\+?\d[\d\s-]{7,}\d)")
+# عناوين اللينك بتتاخد بره قبل ما ندور على رقم تليفون أو كلمة استعجال: orderId جوه URL مش رقم تليفون،
+# و"account"/"update" جوه المسار مش كلمات استعجال في نص الرسالة.
+URL_MASK_RE = re.compile(r"(?i)\b(?:https?://|hxxps?://|www\.)[^\s<>\"']+")
+_AR_LETTERS = "\u0621-\u064a"
+
+
+def _ar_hits_strict(text: str, words: list[str]) -> int:
+    """كلمة عربية تتحسب بس لو بادئة كلمة، مش جوه كلمة تانية ("شحن" جوه "اتشحن" مش استعجال)."""
+    return sum(1 for w in words if re.search(rf"(?<![{_AR_LETTERS}]){re.escape(w)}", text))
+
+
+def _en_hits_strict(lower: str, words: list[str]) -> int:
+    return sum(1 for w in words if re.search(rf"\b{re.escape(w)}", lower))
 # بريميوم SMS / رناتون / دعوات محادثة: نمط شايع في السبام مش مربوط برسالة بعينها
 PREMIUM_MARKERS = ["cst std", "ntwk chg", "std ntwk", "reply stop", "stop to", "txt stop", "ringtone",
                    "tones", "txt to", "text no", "txt no"]
@@ -82,6 +95,11 @@ def extract_sms_features(text: str, urls: list[str]) -> dict:
         for w in vocab:
             if w in toks:
                 feats[f"tok_{w}"] = 1
+    # نسخ صارمة للقواعد بس (مش مدخلات الموديل: الموديل بيفضل على نفس الـ1514 فيتشر اللي اتدرب عليها)
+    no_urls = URL_MASK_RE.sub(" ", text)
+    feats["urgency_ar_strict_hits"] = _ar_hits_strict(no_urls, URGENCY_AR)
+    feats["urgency_en_strict_hits"] = _en_hits_strict(no_urls.lower(), URGENCY_EN)
+    feats["has_phone_strict"] = int(bool(PHONE_RE.search(no_urls)))
     known = set(_load_known_domains())
     feats["all_urls_known_domain"] = int(
         bool(urls) and bool(known) and
@@ -95,14 +113,16 @@ def sms_findings(feats: dict) -> list[dict]:
     def add(rule, detail, weight):
         findings.append({"rule": rule, "detail": detail, "weight": weight})
 
-    total_urgency = feats["urgency_ar_hits"] + feats["urgency_en_hits"]
+    # القواعد بتستخدم النسخ الصارمة؛ لو مش موجودة (dict قديم في تست) ترجع للنسخة القديمة
+    total_urgency = (feats.get("urgency_ar_strict_hits", feats["urgency_ar_hits"])
+                     + feats.get("urgency_en_strict_hits", feats["urgency_en_hits"]))
     if total_urgency >= 3:
         add("SMS_URGENCY", f"{total_urgency} كلمة استعجال/تخويف في الرسالة", 25)
     elif total_urgency >= 1 and feats["num_urls"] > 0:
         add("SMS_URGENCY_LINK", "كلمات استعجال مع لينك في نفس الرسالة", 15)
     if feats["has_shortener"]:
         add("SMS_SHORTENER", "لينك مختصر جوه رسالة", 15)
-    if feats["has_phone"] and feats["num_urls"] > 0:
+    if feats.get("has_phone_strict", feats["has_phone"]) and feats["num_urls"] > 0:
         add("SMS_PHONE_AND_LINK", "رقم تليفون ولينك في نفس الرسالة", 10)
     if feats["has_currency"] and feats["num_urls"] > 0:
         add("SMS_MONEY_LINK", "مبلغ مالي مع لينك", 10)
