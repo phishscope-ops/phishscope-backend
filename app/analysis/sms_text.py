@@ -33,6 +33,40 @@ def _load_known_domains() -> list[str]:
             _KNOWN = []
     return _KNOWN
 
+import json
+import re
+from pathlib import Path
+
+import tldextract
+
+_VOCAB: list[str] | None = None
+_KNOWN: list[str] | None = None
+_TOKEN_RE = re.compile(r"\w+")
+
+
+def _load_vocab() -> list[str]:
+    """TF-IDF vocab for sms_xgb >= 4.0.0. Missing file -> base features only."""
+    global _VOCAB
+    if _VOCAB is None:
+        path = Path(__file__).resolve().parents[2] / "models" / "sms_tfidf_vocab.json"
+        try:
+            _VOCAB = json.loads(path.read_text(encoding="utf-8"))
+        except Exception:
+            _VOCAB = []
+    return _VOCAB
+
+
+def _load_known_domains() -> list[str]:
+    """Well-known registered domains for sms_xgb >= 4.3.0. Missing file -> feature always 0."""
+    global _KNOWN
+    if _KNOWN is None:
+        path = Path(__file__).resolve().parents[2] / "models" / "known_domains.json"
+        try:
+            _KNOWN = json.loads(path.read_text(encoding="utf-8"))
+        except Exception:
+            _KNOWN = []
+    return _KNOWN
+
 
 def _registered_domain(url: str) -> str:
     ext = tldextract.extract(url)
@@ -64,6 +98,12 @@ PREMIUM_MARKERS = ["cst std", "ntwk chg", "std ntwk", "reply stop", "stop to", "
                    "tones", "txt to", "text no", "txt no"]
 ADULT_HITS = ["girls", "dating service", "singles", "sexy", "horny", "live chat", "hunks", "gigolo",
               "lapdancer", "fantasies", "adult "]
+
+# عائلات نصب مصرية شائعة بتيجي من غير أي لينك: «حوّلتلك فلوس بالغلط رجّعها» ونقاط/مكافآت مزيفة
+WRONG_TRANSFER_AR = ["بالغلط", "بالخطأ", "حوّلتلك", "حولتلك", "حوّلت لك", "حولت لك"]
+RETURN_ASK_AR = ["رجّع", "رجعهم", "رجعها", "ترجعهم", "ترجعها", "إعادة المبلغ", "ارجع المبلغ", "تحويل المبلغ"]
+POINTS_AR = ["نقاط", "نقطتك", "مكافآت", "مكافاة"]
+BRAND_AR = ["انستاباي", "إنستاباي", "فودافون", "بنك", "فوري", "اتصالات", "أورنج", "اورنج", "فاليو", "ميزة"]
 
 
 def extract_sms_features(text: str, urls: list[str]) -> dict:
@@ -169,4 +209,15 @@ def sms_context_findings(text: str, urls: list[str], findings: list[dict]) -> li
     hit = abused_tld_lure(urls) if urls else None
     if hit:
         out.append({"rule": "SMS_ABUSED_TLD_LURE", "detail": f"الرابط على امتداد كتير بيستخدم في التصيد ({hit}) واسم الدومين فيه كلمة دعم/دفع/تحقق", "weight": 30})
+    # «حوّلتلك بالغلط رجّعها»: مبلغ + دعوى إعادة + كلمة الغلط. الرقم اللي بيبعت مش محفظة، والتحويل مش حقيقي.
+    if money and _ar_hits_strict(text, WRONG_TRANSFER_AR) and _ar_hits_strict(text, RETURN_ASK_AR):
+        out.append({"rule": "SMS_WRONG_TRANSFER_SCAM",
+                    "detail": "رسالة بتدّعي تحويل بالغلط وتطلب إعادة المبلغ - المحافظ والبنوك مش بتحوّل بالغلط من رقم شخصي",
+                    "weight": 40})
+    # نقاط/مكافآت مزيفة باسم خدمة معروفة بتطلب الضغط على لينك
+    if (_ar_hits_strict(text, POINTS_AR) and any(b in text for b in BRAND_AR)
+            and ("الرابط" in text or "رابط" in text.lower() or "اضغط" in text)):
+        out.append({"rule": "SMS_REWARD_POINTS_LURE",
+                    "detail": "وعد بنقاط/مكافآت باسم خدمة معروفة مع طلب الضغط على رابط",
+                    "weight": 35})
     return out
