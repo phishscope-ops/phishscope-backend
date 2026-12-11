@@ -223,7 +223,7 @@ async def _run_analysis(db: Session, analysis: Analysis) -> Analysis:
             await dispatch(db, analysis)
         except Exception as exc:  # التنبيهات مش بتكسر التحليل
             log.warning("alert dispatch failed: %s", type(exc).__name__)
-        n8n_on = prefs is None or prefs.n8n_enabled
+        n8n_on = bool(prefs and prefs.n8n_enabled)  # مقفول افتراضيًا: مفيش egress من غير تفعيل صريح
         over = prefs is not None and (analysis.risk_score or 0) >= prefs.threshold
         if n8n_on and (analysis.verdict in DANGEROUS or over):
             await send_alert_event(analysis, prefs.threshold if prefs else None)
