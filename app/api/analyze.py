@@ -14,7 +14,7 @@ from app.core.database import SessionLocal, get_db, set_rls_context
 from app.core.security import get_current_user
 from app.engine.pipeline import run_analysis
 from app.engine.threat_types import threat_label
-from app.models import Analysis, ScanStatus, ScanType, Severity, User, Verdict
+from app.models import Analysis, ScanStatus, ScanType, Severity, User, Verdict, audit
 from app.schemas import (AnalyzeIn, AnalyzeOut, EvidenceOut, HistoryItem, HistoryOut,
                          ResultOut)
 
@@ -116,6 +116,11 @@ def _owned(db: Session, analysis_id: uuid.UUID, user: User) -> Analysis:
     # User Scan Ownership: مالك الفحص أو analyst/admin بس
     if not a or (a.user_id != user.id and user.role.value not in ("analyst", "admin")):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Analysis not found")
+    if a.user_id != user.id:
+        # قراءة فحص مستخدم تاني بدور أعلى: بنسجّل أثر لكل قراءة
+        audit(db, "cross_user_read", user_id=user.id, entity="analyses", entity_id=str(a.id),
+              owner_id=str(a.user_id), reader_role=user.role.value, reason="role_override")
+        db.commit()
     return a
 
 
