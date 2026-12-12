@@ -46,6 +46,15 @@ class AccuracyTests(unittest.TestCase):
         f=sms_context_findings('ربحت جائزة 500 جنيه', ['http://example.tk'], [{'rule':'SUSPICIOUS_TLD'}])
         self.assertEqual(f[0]['weight'],25)
 
+    def test_money_with_link_needs_an_independent_unsafe_signal(self):
+        # real merchant/bank domain: an amount next to a link is normal traffic, not a finding
+        self.assertNotIn('SMS_MONEY_LINK', [x['rule'] for x in sms_context_findings(
+            'تم خصم 120 جنيه. التفاصيل على https://www.cibeg.com', ['https://www.cibeg.com'], [{'rule':'NO_MX'}])])
+        # an amount next to a link that itself looks dangerous still fires
+        f = sms_context_findings('ادفع 50 جنيه من http://wallet-verify.top',
+                                 ['http://wallet-verify.top'], [{'rule':'NO_DNS'}])
+        self.assertIn('SMS_MONEY_LINK', [x['rule'] for x in f])
+
     def test_abused_tld_support_lure_is_flagged(self):
         for u in ('https://cib-support.cfd/login', 'http://microsoft-support.cfd', 'https://paypal-verify.sbs/pay'):
             f = sms_context_findings('Your account has a problem', [u], [])
