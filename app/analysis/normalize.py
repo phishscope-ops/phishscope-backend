@@ -51,8 +51,21 @@ def extract_urls(text: str) -> list[str]:
     # Domain labels support long and internationalized TLDs. Skip substrings
     # already captured inside an explicit URL, so evidence is not counted twice.
     bare_pattern = re.compile(r"(?i)\b(?:[a-z0-9-]+\.)+(?:xn--[a-z0-9-]{2,59}|[a-z]{2,63})(?![a-z0-9-])(?:[/?#][^\s<>\"']*)?")
+    # اسم تاجر أو ماركة جوّه جملة عربية زي «لدى B.TECH» مش لينك.
+    # الشكل لازم يبقى دومين معقول: مش حرف واحد قبل الامتداد إلا لو الامتداد نفسه من المختصرات.
+    SHORT_TLDS = {"co", "ly", "to", "gl", "me", "io", "ai", "gg", "sh", "tv", "fm", "am"}
+    def _plausible_host(u: str) -> bool:
+        core = re.split(r"[/?#]", u, maxsplit=1)[0].strip().rstrip(".,);]،؛؟")
+        labels = [l for l in core.split(".") if l]
+        if len(labels) < 2:
+            return False
+        sld, tld = labels[-2], labels[-1].lower()
+        if len(sld) == 1 and tld not in SHORT_TLDS:
+            return False
+        return True
     matches = explicit + [m for m in bare_pattern.finditer(text)
-                          if not any(m.start() < e.end() and m.end() > e.start() for e in explicit)]
+                          if not any(m.start() < e.end() and m.end() > e.start() for e in explicit)
+                          and _plausible_host(m.group(0))]
     out, seen = [], set()
     for m in sorted(matches, key=lambda m: m.start()):
         u = m.group(0).rstrip(".,);]،؛؟")
