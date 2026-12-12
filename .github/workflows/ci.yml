@@ -9,9 +9,9 @@ jobs:
   tests:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.11"
           cache: pip
@@ -40,4 +40,23 @@ jobs:
           SECRET_KEY: ci-only-secret-key-not-for-production
           DATABASE_URL: sqlite:///./ci.db
           ENVIRONMENT: test
-        run: python -m pytest -q
+        run: python -m pytest -q --junitxml=junit.xml
+
+      - name: Test summary
+        if: always()
+        run: |
+          python - <<'PY'
+          import os, xml.etree.ElementTree as ET
+          path = "junit.xml"
+          line = "tests: no junit.xml produced"
+          if os.path.exists(path):
+              root = ET.parse(path).getroot()
+              suite = root.find("testsuite") if root.tag == "testsuites" else root
+              if suite is not None:
+                  line = "tests: %s run, %s failed, %s errors, %s skipped, %ss" % (
+                      suite.get("tests"), suite.get("failures"), suite.get("errors"),
+                      suite.get("skipped"), suite.get("time"))
+          print(line)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as fh:
+              fh.write("### Test suite\n\n%s\n" % line)
+          PY
