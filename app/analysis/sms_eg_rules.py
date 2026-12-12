@@ -56,12 +56,12 @@ def eg_short_scam_findings(text: str) -> list[dict]:
         out.append({"rule": "SMS_FAKE_TRANSFER_CLAIM", "weight": 40,
                     "detail": "ادعاء تحويل بالغلط مع طلب إرجاع المبلغ، من غير ذكر عملة"})
     if _ar_hits(text, SUSPEND) and (_ar_hits(text, UPDATE_ASK) or _ar_hits(text, VERIFY_ASK)):
-        out.append({"rule": "SMS_ACCOUNT_SUSPENDED_LURE", "weight": 30,
+        out.append({"rule": "SMS_ACCOUNT_SUSPENDED_LURE", "weight": 40,
                     "detail": "ادعاء تعليق الحساب مع طلب تحديث بيانات أو تحقق"})
     if _ar_hits(text, SUSPEND) and "وإلا" in text:
-        out.append({"rule": "SMS_WALLET_SUSPEND_THREAT", "weight": 25,
+        out.append({"rule": "SMS_WALLET_SUSPEND_THREAT", "weight": 35,
                     "detail": "تهديد بإيقاف المحفظة خلال وقت محدد"})
     if _ar_hits(text, PRIZE) and _ar_hits(text, FEE):
-        out.append({"rule": "SMS_PRIZE_FEE_NO_LINK", "weight": 30,
+        out.append({"rule": "SMS_PRIZE_FEE_NO_LINK", "weight": 40,
                     "detail": "وعد بجائزة مع طلب دفع رسوم من غير لينك"})
     return out
