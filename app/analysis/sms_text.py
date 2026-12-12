@@ -164,13 +164,13 @@ def sms_context_findings(text: str, urls: list[str], findings: list[dict]) -> li
     money = bool(re.search(r"(جنيه|ج\.م|egp|\$|usd|euro|يورو)", text.lower()))
     unsafe = any(f.get("rule") in {"NO_DNS", "SUSPICIOUS_TLD", "BRAND_SPOOF", "IP_HOST", "PUNYCODE"} for f in findings)
     out = []
+    if urls and prize and money and unsafe:
+        out.append({"rule": "SMS_PRIZE_UNSAFE_DESTINATION", "detail": "وعد بجائزة مالية مع رابط له مؤشرات خطورة مستقلة", "weight": 25})
     # مبلغ + لينك لوحده مش دليل: رسايل البنوك والمتاجر الحقيقية بتحط الاتنين مع بعض
     # (اتقاس: 7 من 8 رسايل حقيقية كان فيها المبلغ جنب اللينك، و8 من 8 نصب برضه).
     # الشرط بقى إن اللينك نفسه عليه مؤشر خطر مستقل، زي قاعدة الجايزة.
     if urls and money and unsafe:
         out.append({"rule": "SMS_MONEY_LINK", "detail": "مبلغ مالي مع لينك عليه مؤشرات خطورة مستقلة", "weight": 10})
-    if urls and prize and money and unsafe:
-        out.append({"rule": "SMS_PRIZE_UNSAFE_DESTINATION", "detail": "وعد بجائزة مالية مع رابط له مؤشرات خطورة مستقلة", "weight": 25})
     hit = abused_tld_lure(urls) if urls else None
     if hit:
         out.append({"rule": "SMS_ABUSED_TLD_LURE", "detail": f"الرابط على امتداد كتير بيستخدم في التصيد ({hit}) واسم الدومين فيه كلمة دعم/دفع/تحقق", "weight": 30})
