@@ -54,6 +54,15 @@ def extract_urls(text: str) -> list[str]:
     # اسم تاجر أو ماركة جوّه جملة عربية زي «لدى B.TECH» مش لينك.
     # الشكل لازم يبقى دومين معقول: مش حرف واحد قبل الامتداد إلا لو الامتداد نفسه من المختصرات.
     SHORT_TLDS = {"co", "ly", "to", "gl", "me", "io", "ai", "gg", "sh", "tv", "fm", "am"}
+    # امتدادات ملفات: «poem.txt» أو «report.pdf» في جملة عادية مش دومين.
+    # قائمة رفض مش قائمة سماح: قائمة السماح هتسقط هوستات حقيقية على TLDs غريبة،
+    # وفوات لينك خبيث أسوأ من الإنذار الكاذب ده.
+    FILE_EXTENSIONS = {
+        "txt", "pdf", "jpg", "jpeg", "png", "gif", "doc", "docx", "xls", "xlsx",
+        "ppt", "pptx", "csv", "json", "zip", "rar", "exe", "apk", "mp4", "mp3",
+        "html", "php", "py", "js", "css", "md", "log", "ini", "cfg", "dat",
+        "tmp", "bak",
+    }
     def _plausible_host(u: str) -> bool:
         core = re.split(r"[/?#]", u, maxsplit=1)[0].strip().rstrip(".,);]،؛؟")
         labels = [l for l in core.split(".") if l]
@@ -61,6 +70,9 @@ def extract_urls(text: str) -> list[str]:
             return False
         sld, tld = labels[-2], labels[-1].lower()
         if len(sld) == 1 and tld not in SHORT_TLDS:
+            return False
+        # اسم ملف عادي (label واحد + امتداد) مش هوست. الساب-دومين بيفضل يعدي.
+        if len(labels) == 2 and tld in FILE_EXTENSIONS:
             return False
         return True
     matches = explicit + [m for m in bare_pattern.finditer(text)
