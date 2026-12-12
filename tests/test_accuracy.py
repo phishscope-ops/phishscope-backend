@@ -17,6 +17,10 @@ from app.models import ScanType, Verdict
 
 
 class AccuracyTests(unittest.TestCase):
+    def test_deploy_gate_proof_should_fail(self):
+        # temporary: deliberately failing test to prove a red commit cannot reach production
+        self.assertEqual(1, 2)
+
     def test_redaction_preserves_numeric_log_formatting(self):
         record=logging.LogRecord('httpx',logging.INFO,'test',1,'HTTP %s status %d password=%s',('https://example.org/private',200,'test-value'),None)
         self.assertTrue(RedactingFilter().filter(record))
