@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      # pyzbar needs the zbar shared library at import time
+      - name: System libraries
+        run: sudo apt-get update && sudo apt-get install -y libzbar0
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt pytest
+
+      - name: Verify the shipped model artifact matches its metrics file
+        run: |
+          python - <<'PY'
+          import hashlib, json, sys
+          art = "models/sms_xgb_v4.5.0.joblib"
+          h = hashlib.sha256(open(art, "rb").read()).hexdigest()
+          want = json.load(open("models/sms_xgb_v4.5.0_metrics.json"))["artifact_sha256"]
+          print("artifact sha256:", h)
+          print("metrics  sha256:", want)
+          sys.exit(0 if h == want else "artifact does not match its metrics file")
+          PY
+
+      - name: Run the test suite
+        env:
+          SECRET_KEY: ci-only-secret-key-not-for-production
+          DATABASE_URL: sqlite:///./ci.db
+          ENVIRONMENT: test
+        run: python -m pytest -q
