@@ -61,17 +61,3 @@ jobs:
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as fh:
               fh.write("### Test suite\n\n%s\n" % line)
           PY
-
-  # Production deploys only from a green run of the job above, on main.
-  # Render auto-deploy is off, so a red commit cannot reach production.
-  deploy:
-    needs: tests
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
-    runs-on: ubuntu-latest
-    steps:
-      - name: Trigger the Render deploy hook
-        run: |
-          code=$(curl -sS -o /tmp/hook.out -w "%{http_code}" -X POST "${{ secrets.RENDER_DEPLOY_HOOK }}")
-          echo "deploy hook responded HTTP $code"
-          cat /tmp/hook.out
-          case "$code" in 2*) exit 0 ;; *) exit 1 ;; esac
