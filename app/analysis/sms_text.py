@@ -126,8 +126,6 @@ def sms_findings(feats: dict) -> list[dict]:
         add("SMS_SHORTENER", "لينك مختصر جوه رسالة", 15)
     if feats.get("has_phone_strict", feats["has_phone"]) and feats["num_urls"] > 0:
         add("SMS_PHONE_AND_LINK", "رقم تليفون ولينك في نفس الرسالة", 10)
-    if feats["has_currency"] and feats["num_urls"] > 0:
-        add("SMS_MONEY_LINK", "مبلغ مالي مع لينك", 10)
     # خدمة SMS بريميوم/اشتراك (رناتون، خصم من الرصيد، "ابعت كلمة كذا") مش رسالة شخصية
     if feats.get("premium_hits", 0) >= 1:
         add("PREMIUM_SMS", "رسالة خدمة/اشتراك مدفوع (رناتون أو خصم من الرصيد) مش رسالة شخصية", 40)
@@ -163,9 +161,14 @@ def abused_tld_lure(urls: list[str]) -> str | None:
 def sms_context_findings(text: str, urls: list[str], findings: list[dict]) -> list[dict]:
     """A money/prize lure corroborated by an unsafe destination, not keywords alone."""
     prize = any(w in text.lower() for w in ("جائزة", "جايزة", "ربحت", "كسبت", "prize", "winner"))
-    money = bool(re.search(r"(جنيه|ج\.م|egp|\$|usd)", text.lower()))
+    money = bool(re.search(r"(جنيه|ج\.م|egp|\$|usd|euro|يورو)", text.lower()))
     unsafe = any(f.get("rule") in {"NO_DNS", "SUSPICIOUS_TLD", "BRAND_SPOOF", "IP_HOST", "PUNYCODE"} for f in findings)
     out = []
+    # مبلغ + لينك لوحده مش دليل: رسايل البنوك والمتاجر الحقيقية بتحط الاتنين مع بعض
+    # (اتقاس: 7 من 8 رسايل حقيقية كان فيها المبلغ جنب اللينك، و8 من 8 نصب برضه).
+    # الشرط بقى إن اللينك نفسه عليه مؤشر خطر مستقل، زي قاعدة الجايزة.
+    if urls and money and unsafe:
+        out.append({"rule": "SMS_MONEY_LINK", "detail": "مبلغ مالي مع لينك عليه مؤشرات خطورة مستقلة", "weight": 10})
     if urls and prize and money and unsafe:
         out.append({"rule": "SMS_PRIZE_UNSAFE_DESTINATION", "detail": "وعد بجائزة مالية مع رابط له مؤشرات خطورة مستقلة", "weight": 25})
     hit = abused_tld_lure(urls) if urls else None
