@@ -35,4 +35,33 @@ def eg_context_findings(text: str, urls: list[str]) -> list[dict]:
         out.append({"rule": "SMS_REWARD_POINTS_LURE",
                     "detail": "وعد بنقاط/مكافآت باسم خدمة معروفة مع طلب الضغط على رابط",
                     "weight": 35})
+    out.extend(eg_short_scam_findings(text))
+    return out
+
+# --- v2: عائلات النصب القصيرة اللي من غير لينك ---
+TRANSFER_CLAIM = ["حوّلتلك", "حولتلك", "حوّلته", "حولته", "حوّلت لك", "حولت لك", "تم تحويل", "تحويل مبلغ"]
+MISTAKE = ["بالغلط", "بالخطأ"]
+RETURN_ASK = ["رجّع", "رجعه", "رجعهم", "رجعها", "رجّعهم", "ترجعهم", "ترجعها", "إعادت", "اعادت", "ارجع المبلغ"]
+SUSPEND = ["تم تعليق", "تم إيقاف", "سيتم إيقاف", "سيتم تعليق", "حسابك موقوف"]
+UPDATE_ASK = ["حدّث بياناتك", "حدث بياناتك", "تحديث بياناتك"]
+VERIFY_ASK = ["تحقق من", "تأكيد", "رابط", "اضغط"]
+PRIZE = ["فزت", "ربحت", "جائزة", "جايزة", "مكافأة"]
+FEE = ["ادفع", "رسوم", "عمولة"]
+
+
+def eg_short_scam_findings(text: str) -> list[dict]:
+    """ادعاءات تحويل/تعليق حساب/جوايز من غير لينك. مش بتشترط ذكر العملة."""
+    out: list[dict] = []
+    if _ar_hits(text, TRANSFER_CLAIM) and _ar_hits(text, MISTAKE) and _ar_hits(text, RETURN_ASK):
+        out.append({"rule": "SMS_FAKE_TRANSFER_CLAIM", "weight": 40,
+                    "detail": "ادعاء تحويل بالغلط مع طلب إرجاع المبلغ، من غير ذكر عملة"})
+    if _ar_hits(text, SUSPEND) and (_ar_hits(text, UPDATE_ASK) or _ar_hits(text, VERIFY_ASK)):
+        out.append({"rule": "SMS_ACCOUNT_SUSPENDED_LURE", "weight": 30,
+                    "detail": "ادعاء تعليق الحساب مع طلب تحديث بيانات أو تحقق"})
+    if _ar_hits(text, SUSPEND) and "وإلا" in text:
+        out.append({"rule": "SMS_WALLET_SUSPEND_THREAT", "weight": 25,
+                    "detail": "تهديد بإيقاف المحفظة خلال وقت محدد"})
+    if _ar_hits(text, PRIZE) and _ar_hits(text, FEE):
+        out.append({"rule": "SMS_PRIZE_FEE_NO_LINK", "weight": 30,
+                    "detail": "وعد بجائزة مع طلب دفع رسوم من غير لينك"})
     return out
