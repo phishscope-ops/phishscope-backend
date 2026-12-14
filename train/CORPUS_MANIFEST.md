@@ -71,6 +71,30 @@ The one incumbent false alarm at 0.5 is a Netflix renewal notice at 0.506. At 0.
 Threshold tuning does not fix that corpus: the false alarms are a domain shift (Indian transactional
 SMS), not a calibration problem. On Egyptian-shaped traffic the same model is at 20/20 with 1 false alarm.
 
+## Phone-number smishing rules (2026-12-14, deployed)
+
+`app/analysis/sms_phone_rules.py`, wired into `sms_context_findings`, measured on its own:
+
+| set | rules fire on malicious | on benign |
+| --- | --- | --- |
+| real Arabic SMS (494 public Gulf messages) | 3/164 | 0/330 |
+| Egyptian probe (50) | 0/20 | 0/30 |
+| bank-shaped benign (27) | — | 0/27 |
+| conversation set (90) | — | 0/90 |
+
+The number test is what makes it safe: a real mobile or international number, not a 4-5 digit short
+code, so a real "your card was stopped, call 19666" notice stays clean while "your account is blocked,
+call this mobile" fires. Live after deploy: the two real Arabic messages from the public set both went
+SUSPICIOUS with `SMS_PHONE_ACCOUNT_THREAT` (they were SAFE before), and the 19666 notice stayed SAFE.
+
+Source of the real Arabic messages: https://github.com/KhalidAlsantali/Arabic-SMS-Spam-Data (GPL-3.0,
+494 labelled Gulf Arabic SMS). Durable copy: https://drive.google.com/file/d/1M6tSsGCcI_7e552gOfGkLCxZLTQ7yoSe/view
+Note on that dataset: most of its 164 "spam" rows are marketing promotions, not phishing; only a handful
+are smishing. It is useful for false-alarm measurement, not as a smishing benchmark.
+
+Model operating point changed the same day: threshold 0.5 to 0.6 in `models/sms_xgb_v4.5.0_metrics.json`
+(artifact bytes unchanged). Probe 20/20 with 0 false alarms, fixed set unchanged at 148/156 with 0.
+
 ## Corpus v1 (2026-12-12)
 
 - File: `TrainingCorpus_v1_2026-12-12.jsonl`
