@@ -55,6 +55,14 @@ class AccuracyTests(unittest.TestCase):
                                  ['http://wallet-verify.top'], [{'rule':'NO_DNS'}])
         self.assertIn('SMS_MONEY_LINK', [x['rule'] for x in f])
 
+    def test_phone_smishing_rule_needs_a_mobile_number_not_a_short_code(self):
+        # scam shape: account-threat plus a mobile number to call
+        f = sms_context_findings('مصرف الراجحي تم إيقاف حسابك لتنشيط الحساب اتصل بنا ٠٥٨٢٧٥٠٧٣٥', [], [])
+        self.assertIn('SMS_PHONE_ACCOUNT_THREAT', [x['rule'] for x in f])
+        # a real bank notice uses a short code, and must stay clean
+        self.assertEqual([x['rule'] for x in sms_context_findings(
+            'لحماية حسابك تم إيقاف البطاقة مؤقتا. كلمنا على 19666', [], [])], [])
+
     def test_abused_tld_support_lure_is_flagged(self):
         for u in ('https://cib-support.cfd/login', 'http://microsoft-support.cfd', 'https://paypal-verify.sbs/pay'):
             f = sms_context_findings('Your account has a problem', [u], [])
