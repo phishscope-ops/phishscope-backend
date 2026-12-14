@@ -1515,7 +1515,7 @@
   "tok_موقوفة",
   "tok_هو"
  ],
- "threshold": 0.5,
+ "threshold": 0.6,
  "round": "2026-12-01",
  "active": true,
  "artifact_sha256": "01709880e9b0fab4fca00091f0c4a6c8f33481c467197747fae2e972d6da1cd1",
@@ -1542,5 +1542,6 @@
   "unit_tests": "pass",
   "baseline_version": "4.5.0",
   "evidence": "measured 2026-12-06 against the deployed rules layer and sms_xgb v4.5.0; harness numbers reported to the parent the same day"
- }
+ },
+ "threshold_note": "raised from 0.5 to 0.6 on 2026-12-14: on the 50-item Egyptian probe this keeps 20/20 malicious and removes the only false alarm (a Netflix renewal at 0.506); the fixed set is unchanged at 148/156 with 0 false alarms"
 }
