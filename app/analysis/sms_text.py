@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 
 from app.analysis.sms_eg_rules import eg_context_findings
+from app.analysis.sms_phone_rules import phone_smishing_findings
 
 import tldextract
 
@@ -175,4 +176,6 @@ def sms_context_findings(text: str, urls: list[str], findings: list[dict]) -> li
     if hit:
         out.append({"rule": "SMS_ABUSED_TLD_LURE", "detail": f"الرابط على امتداد كتير بيستخدم في التصيد ({hit}) واسم الدومين فيه كلمة دعم/دفع/تحقق", "weight": 30})
     out.extend(eg_context_findings(text, urls))
+    # نصب بالعربي برقم تليفون بدل لينك: طبقة منفصلة تتقاس لوحدها
+    out.extend(phone_smishing_findings(text))
     return out
