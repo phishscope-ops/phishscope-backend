@@ -63,6 +63,14 @@ class AccuracyTests(unittest.TestCase):
         self.assertEqual([x['rule'] for x in sms_context_findings(
             'لحماية حسابك تم إيقاف البطاقة مؤقتا. كلمنا على 19666', [], [])], [])
 
+    def test_blocked_card_smishing_needs_a_mobile_number(self):
+        # real corpus message: "you want to update a card, so call this number" + mobiles
+        f = sms_context_findings('تريد تحديث بطاقة ,فاتصل بهذا الرقم 0596462942 0590273143', [], [])
+        self.assertIn('SMS_PHONE_CARD_UPDATE', [x['rule'] for x in f])
+        # a real card-stopped notice with a short code must stay clean
+        self.assertEqual([x['rule'] for x in sms_context_findings(
+            'بطاقتك محظورة مؤقتا. للاستفسار اتصل 19666', [], [])], [])
+
     def test_abused_tld_support_lure_is_flagged(self):
         for u in ('https://cib-support.cfd/login', 'http://microsoft-support.cfd', 'https://paypal-verify.sbs/pay'):
             f = sms_context_findings('Your account has a problem', [u], [])
