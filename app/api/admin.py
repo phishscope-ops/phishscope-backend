@@ -1,15 +1,22 @@
-"""Owner-only admin overview. Disabled (404) unless ADMIN_TOKEN is set. Read-only."""
+"""Owner-only admin surface: overview, plus a temporary full-data export.
+
+Everything here answers 404 unless the matching environment variable is set, and 401 without the
+right header value. Read-only: no endpoint writes to the database."""
+import base64
+import gzip
 import hmac
+import json
 import os
 import time
+import zlib
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import HTMLResponse
-from sqlalchemy import func, select
+from fastapi.responses import HTMLResponse, StreamingResponse
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
-from app.core.database import get_db
+from app.core.database import Base, get_db
 from app.models import Analysis, AuditLog, User, UserSession
 
 router = APIRouter(tags=["admin"])
@@ -105,3 +112,83 @@ def admin_page(request: Request):
     if len(os.environ.get("ADMIN_TOKEN", "")) < 24:
         raise HTTPException(404, "Not Found")
     return HTMLResponse(PAGE, headers={"Cache-Control": "no-store"})
+
+
+# --- temporary full-data export -------------------------------------------------
+# Used once to move the database off Render before the free instance expires.
+# Disabled (404) unless EXPORT_KEY is set; 401 without the matching header.
+
+def _export_key() -> str:
+    return os.environ.get("EXPORT_KEY", "")
+
+
+def _jsonable(v):
+    import datetime as _dt
+    import decimal
+    import uuid as _uuid
+    if isinstance(v, (_dt.datetime, _dt.date, _dt.time)):
+        return v.isoformat()
+    if isinstance(v, decimal.Decimal):
+        return str(v)
+    if isinstance(v, (bytes, bytearray, memoryview)):
+        return base64.b64encode(bytes(v)).decode()
+    if isinstance(v, _uuid.UUID):
+        return str(v)
+    return v
+
+
+def _export_tables():
+    """FK-safe order: SQLAlchemy sorts tables by dependency."""
+    return list(Base.metadata.sorted_tables)
+
+
+def _gzip_stream(gen):
+    comp = zlib.compressobj(6, zlib.DEFLATED, 31)   # 31 = gzip wrapper
+    for chunk in gen:
+        out = comp.compress(chunk)
+        if out:
+            yield out
+    tail = comp.flush()
+    if tail:
+        yield tail
+
+
+@router.get("/api/admin/export")
+def export_all(request: Request, db: Session = Depends(get_db)):
+    key = _export_key()
+    if len(key) < 24:
+        raise HTTPException(404, "Not Found")
+    given = request.headers.get("x-export-key", "")
+    if not hmac.compare_digest(given.encode(), key.encode()):
+        raise HTTPException(401, "Unauthorized")
+
+    tables = _export_tables()
+    if db.bind.dialect.name == "postgresql":
+        try:
+            db.execute(text("SET LOCAL row_security = off"))
+        except Exception:
+            pass
+    counts = {}
+    for t in tables:
+        counts[t.name] = db.execute(select(func.count()).select_from(t)).scalar_one()
+
+    def lines():
+        head = {"manifest": {"generated_at": datetime.now(timezone.utc).isoformat(),
+                             "tables": [[t.name, counts[t.name]] for t in tables]}}
+        yield (json.dumps(head) + "\n").encode()
+        streamed = {}
+        for t in tables:
+            n = 0
+            result = db.execute(select(t).execution_options(stream_results=True, yield_per=500))
+            for row in result:
+                n += 1
+                rec = {k: _jsonable(v) for k, v in row._mapping.items()}
+                yield (json.dumps({"t": t.name, "r": rec}, ensure_ascii=False) + "\n").encode()
+            streamed[t.name] = n
+        tail = {"trailer": {"streamed": streamed,
+                            "complete": all(streamed[t.name] == counts[t.name] for t in tables)}}
+        yield (json.dumps(tail) + "\n").encode()
+
+    return StreamingResponse(_gzip_stream(lines()), media_type="application/gzip",
+                             headers={"Content-Disposition": 'attachment; filename="phishscope-export.ndjson.gz"',
+                                      "Cache-Control": "no-store"})
