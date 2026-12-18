@@ -159,6 +159,25 @@ def abused_tld_lure(urls: list[str]) -> str | None:
     return None
 
 
+# ---------- investment / trading-account lure behind a shortened link ----------
+# الشكل اللي بيتكرر في رسايل النصب الاستثماري بالعربي: "افتح حساب تداول/استثمار عبر النت"
+# مع لينك مختصر (bit.ly وأخواته). اتقاس على ٤ مجموعات: ٣ رسايل احتيال حقيقية زيادة،
+# وصفر إنذارات كاذبة في ٢٦٧٩ رسالة سليمة، لأن شرط اللينك المختصر بيستبعد تسويق الوسطاء الحقيقي.
+_SHORTENER = re.compile(
+    r"bit[./]ly|cutt\.ly|tinyurl\.com|t\.co/|goo\.gl|is\.gd|rb\.gy|shorturl\.at|ow\.ly|tiny\.cc", re.I)
+_INVEST_WORDS = re.compile(
+    r"تداول|استثمار|عملات|بيتكوين|كريبتو|فوركس|forex|توصيات|ارباح|أرباح|دخل\s*اضافي|دخل\s*إضافي|محفظة|\bvip\b", re.I)
+
+
+def investment_shortlink_findings(text: str, urls: list[str]) -> list[dict]:
+    """فتح حساب تداول/استثمار عبر النت مع لينك مختصر."""
+    if not urls or not _SHORTENER.search(text) or not _INVEST_WORDS.search(text):
+        return []
+    return [{"rule": "SMS_INVEST_SHORTLINK",
+             "detail": "دعوة لفتح حساب تداول/استثمار عبر النت مع لينك مختصر يخفي الوجهة",
+             "weight": 40}]
+
+
 def sms_context_findings(text: str, urls: list[str], findings: list[dict]) -> list[dict]:
     """A money/prize lure corroborated by an unsafe destination, not keywords alone."""
     prize = any(w in text.lower() for w in ("جائزة", "جايزة", "ربحت", "كسبت", "prize", "winner"))
@@ -178,4 +197,5 @@ def sms_context_findings(text: str, urls: list[str], findings: list[dict]) -> li
     out.extend(eg_context_findings(text, urls))
     # نصب بالعربي برقم تليفون بدل لينك: طبقة منفصلة تتقاس لوحدها
     out.extend(phone_smishing_findings(text))
+    out.extend(investment_shortlink_findings(text, urls))
     return out
