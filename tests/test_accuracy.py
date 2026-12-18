@@ -71,6 +71,15 @@ class AccuracyTests(unittest.TestCase):
         self.assertEqual([x['rule'] for x in sms_context_findings(
             'بطاقتك محظورة مؤقتا. للاستفسار اتصل 19666', [], [])], [])
 
+    def test_investment_account_lure_behind_a_shortened_link(self):
+        # real corpus shape: "open an online trading account" plus a shortened link
+        f = sms_context_findings('حسابVIP محمد افتح حساب تداول عبر النت http://bit.ly/2HXECWu',
+                                 ['http://bit.ly/2HXECWu'], [])
+        self.assertIn('SMS_INVEST_SHORTLINK', [x['rule'] for x in f])
+        # a broker or retail message with a normal destination stays clean
+        self.assertEqual([x['rule'] for x in sms_context_findings(
+            'افتح حساب تداول من تطبيقنا https://www.cibeg.com/invest', ['https://www.cibeg.com/invest'], [])], [])
+
     def test_abused_tld_support_lure_is_flagged(self):
         for u in ('https://cib-support.cfd/login', 'http://microsoft-support.cfd', 'https://paypal-verify.sbs/pay'):
             f = sms_context_findings('Your account has a problem', [u], [])
