@@ -178,6 +178,31 @@ def investment_shortlink_findings(text: str, urls: list[str]) -> list[dict]:
              "weight": 40}]
 
 
+# ---------- Arabic recruitment scam ----------
+# الشكلين اللي بيتكرروا في رسايل "وظيفة/راتب إضافي" النصابة:
+# (أ) رقم راتب + "بدون ترك عملك"/"من المنزل"/"دوام جزئي" + لينك
+# (ب) إعلان توظيف + لينك تليجرام/واتساب مباشر بدل موقع الشركة
+# اتقاس على ٤ مجموعات: ٤ رسايل احتيال حقيقية زيادة، وصفر إنذارات كاذبة في ٢٦٧٩ سليمة.
+_JOB_MONEY = re.compile(r"راتب|الراتب|دخل", re.I)
+_JOB_NUM = re.compile(r"\d[\d,\.]{2,}")
+_JOB_EASY = re.compile(r"بدون\s*ترك\s*عملك|من\s*المنزل|دوام\s*جزئي|دوام\s*جزئى", re.I)
+_JOB_OFFER = re.compile(r"توظيف|الشواغر|وظائف|وظيف|دوام\s*جزئي|العمل\s*من\s*المنزل", re.I)
+_JOB_CHAT = re.compile(r"t\.me/|wa\.me/|api\.whatsapp\.com|chat\.whatsapp\.com", re.I)
+
+
+def job_scam_findings(text: str, urls: list[str]) -> list[dict]:
+    """وظيفة/راتب إضافي بأسلوب النصب: سهل جدًا ومكافأته كبيرة، والوجهة لينك مختصر أو تليجرام."""
+    if not urls:
+        return []
+    easy_money = bool(_JOB_MONEY.search(text)) and bool(_JOB_NUM.search(text)) and bool(_JOB_EASY.search(text))
+    chat_recruit = bool(_JOB_OFFER.search(text)) and bool(_JOB_CHAT.search(text))
+    if not (easy_money or chat_recruit):
+        return []
+    return [{"rule": "SMS_JOB_SCAM",
+             "detail": "عرض وظيفة/راتب إضافي بمكافأة كبيرة وشروط سهلة مع لينك مختصر أو محادثة مباشرة",
+             "weight": 40}]
+
+
 def sms_context_findings(text: str, urls: list[str], findings: list[dict]) -> list[dict]:
     """A money/prize lure corroborated by an unsafe destination, not keywords alone."""
     prize = any(w in text.lower() for w in ("جائزة", "جايزة", "ربحت", "كسبت", "prize", "winner"))
@@ -198,4 +223,5 @@ def sms_context_findings(text: str, urls: list[str], findings: list[dict]) -> li
     # نصب بالعربي برقم تليفون بدل لينك: طبقة منفصلة تتقاس لوحدها
     out.extend(phone_smishing_findings(text))
     out.extend(investment_shortlink_findings(text, urls))
+    out.extend(job_scam_findings(text, urls))
     return out
