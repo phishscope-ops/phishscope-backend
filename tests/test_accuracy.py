@@ -80,6 +80,16 @@ class AccuracyTests(unittest.TestCase):
         self.assertEqual([x['rule'] for x in sms_context_findings(
             'افتح حساب تداول من تطبيقنا https://www.cibeg.com/invest', ['https://www.cibeg.com/invest'], [])], [])
 
+    def test_recruitment_scam_shape(self):
+        # real corpus shape: big salary, no need to leave your job, shortened link
+        f = sms_context_findings('راتب إضافي 37,200 بدون ترك عملك! ابدأ الآن https://bit.ly/2Tjfhgl',
+                                 ['https://bit.ly/2Tjfhgl'], [])
+        self.assertIn('SMS_JOB_SCAM', [x['rule'] for x in f])
+        # a real vacancy pointing at the company's own site stays clean
+        self.assertEqual([x['rule'] for x in sms_context_findings(
+            'وظائف شاغرة في شركتنا، التقديم من موقعنا https://careers.example.com/jobs',
+            ['https://careers.example.com/jobs'], [])], [])
+
     def test_abused_tld_support_lure_is_flagged(self):
         for u in ('https://cib-support.cfd/login', 'http://microsoft-support.cfd', 'https://paypal-verify.sbs/pay'):
             f = sms_context_findings('Your account has a problem', [u], [])
