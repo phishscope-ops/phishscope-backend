@@ -90,6 +90,14 @@ class AccuracyTests(unittest.TestCase):
             'وظائف شاغرة في شركتنا، التقديم من موقعنا https://careers.example.com/jobs',
             ['https://careers.example.com/jobs'], [])], [])
 
+    def test_credential_handoff_lure(self):
+        # real corpus shape: a login, a password and a balance in one message
+        f = sms_context_findings('حساب تسجيل الدخول الجديد (usdtrust.top): tkkae ، كلمة المرور: qz86523 ، الرصيد الحالي: 7,135,488USDT', [], [])
+        self.assertIn('SMS_CRED_HANDOFF', [x['rule'] for x in f])
+        # a password-change notice with no balance stays clean
+        self.assertEqual([x['rule'] for x in sms_context_findings(
+            'تم تغيير كلمة المرور بنجاح. لو مش إنت، كلمنا على 19666', [], [])], [])
+
     def test_abused_tld_support_lure_is_flagged(self):
         for u in ('https://cib-support.cfd/login', 'http://microsoft-support.cfd', 'https://paypal-verify.sbs/pay'):
             f = sms_context_findings('Your account has a problem', [u], [])
