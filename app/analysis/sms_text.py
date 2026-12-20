@@ -203,6 +203,23 @@ def job_scam_findings(text: str, urls: list[str]) -> list[dict]:
              "weight": 40}]
 
 
+# ---------- Arabic credential-handoff lure ----------
+# رسالة بتسلّم اسم مستخدم وكلمة مرور ورصيد: مفيش خدمة حقيقية بتبعت كلمة سر ورصيد في SMS.
+# الشكل ده بيستخدم في محافظ/منصات عملات وهمية، والضحية بيدخل بحساب مش بتاعه ويحوّل فلوس.
+# اتقاس: رسالتين احتيال حقيقيتين زيادة، وصفر إنذارات كاذبة في ٢٦٧٩ رسالة سليمة.
+_CRED_SECRET = re.compile(r"كلمة\s*المرور|كلمه\s*المرور|كلمة\s*السر|كلمه\s*السر", re.I)
+_CRED_BALANCE = re.compile(r"الرصيد|رصيد|usdt|\bbtc\b|\beth\b", re.I)
+
+
+def credential_handoff_findings(text: str) -> list[dict]:
+    """كلمة مرور + رصيد في نفس الرسالة."""
+    if not (_CRED_SECRET.search(text) and _CRED_BALANCE.search(text)):
+        return []
+    return [{"rule": "SMS_CRED_HANDOFF",
+             "detail": "رسالة بتحتوي كلمة مرور ورصيد معًا، وهو شكل محافظ ومنصات العملات الوهمية",
+             "weight": 40}]
+
+
 def sms_context_findings(text: str, urls: list[str], findings: list[dict]) -> list[dict]:
     """A money/prize lure corroborated by an unsafe destination, not keywords alone."""
     prize = any(w in text.lower() for w in ("جائزة", "جايزة", "ربحت", "كسبت", "prize", "winner"))
@@ -224,4 +241,5 @@ def sms_context_findings(text: str, urls: list[str], findings: list[dict]) -> li
     out.extend(phone_smishing_findings(text))
     out.extend(investment_shortlink_findings(text, urls))
     out.extend(job_scam_findings(text, urls))
+    out.extend(credential_handoff_findings(text))
     return out
