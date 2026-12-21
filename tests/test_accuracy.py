@@ -98,6 +98,21 @@ class AccuracyTests(unittest.TestCase):
         self.assertEqual([x['rule'] for x in sms_context_findings(
             'تم تغيير كلمة المرور بنجاح. لو مش إنت، كلمنا على 19666', [], [])], [])
 
+    def test_callback_card_smishing_variants(self):
+        # real corpus shapes: number glued to the Arabic word, tashkeel, Arabic-Indic digits
+        cases = [
+            'عزيزي العميل.بطاقه صراف وقف لازم اسوي تحديث اتصل رقم0591795820',
+            'عزیزی العمیل حَظِر بَطاَقَة اَلصِراَف اَلخَاصِة بّك اِذْا كُنت تَریدَ تَحدیِث بَطاَقَة ،فَاتصِل ھْذّا الرقمّ 0597516278',
+            'تم حظر بطاقة الصراف الآلی الخاصة بك. اتصل بھذا الرقم على الفور للتحدیث ٠٥٠٧٤٩٤٤٨1',
+        ]
+        for text in cases:
+            f = sms_context_findings(text, [], [])
+            self.assertIn('SMS_PHONE_CARD_UPDATE', [x['rule'] for x in f], text)
+        # a real bank notice points at a short code, never at a personal mobile number
+        for text in ('لحماية حسابك تم إيقاف البطاقة مؤقتا. كلمنا على 19666',
+                     'بطاقتك موقوفة مؤقتاً، للاستفسار اتصل بـ19666'):
+            self.assertEqual(sms_context_findings(text, [], []), [], text)
+
     def test_abused_tld_support_lure_is_flagged(self):
         for u in ('https://cib-support.cfd/login', 'http://microsoft-support.cfd', 'https://paypal-verify.sbs/pay'):
             f = sms_context_findings('Your account has a problem', [u], [])
