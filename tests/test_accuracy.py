@@ -117,7 +117,17 @@ class AccuracyTests(unittest.TestCase):
         for u in ('https://cib-support.cfd/login', 'http://microsoft-support.cfd', 'https://paypal-verify.sbs/pay'):
             f = sms_context_findings('Your account has a problem', [u], [])
             self.assertEqual([x['rule'] for x in f], ['SMS_ABUSED_TLD_LURE'], u)
-            self.assertEqual(f[0]['weight'], 30)
+            self.assertEqual(f[0]['weight'], 40)
+
+    def test_cheap_tld_brand_lures_beyond_the_original_list(self):
+        # real Egyptian shapes: brand or service + action word on a cheap TLD
+        for u in ('http://cib-secure-update.site/confirm', 'http://customs-release-eg.info/pay',
+                  'http://eehc-pay.xyz', 'http://nbe-verify-account.xyz', 'http://vodafone-cash-fees.site'):
+            f = sms_context_findings('شحنتك محتجزة، أكد بياناتك', [u], [])
+            self.assertIn('SMS_ABUSED_TLD_LURE', [x['rule'] for x in f], u)
+        # a single ordinary word on a cheap TLD is not evidence on its own
+        for u in ('https://account.online/login', 'https://shop.info/', 'https://my-shop.vip/'):
+            self.assertEqual(sms_context_findings('اطلب من موقعنا', [u], []), [], u)
 
     def test_abused_tld_backstop_does_not_hit_normal_links(self):
         for u in ('https://www.amazon.com/gp/css/order-history', 'https://www.cibeg.com/en/', 'https://example.cfd/',
