@@ -143,19 +143,41 @@ def is_arabic_sms(text: str) -> bool:
 
 # Cheap new gTLDs heavily abused for brand "support/pay/verify" lures. Kept separate from url_features.SUSPICIOUS_TLDS
 # on purpose: that set is a model input, changing it would change the URL model's features.
-ABUSED_LURE_TLDS = {"cfd", "sbs", "icu", "cyou", "buzz", "bond", "rest", "monster", "vip", "pw", "lol", "quest"}
+ABUSED_LURE_TLDS = {"cfd", "sbs", "icu", "cyou", "buzz", "bond", "rest", "monster", "vip", "pw", "lol",
+                    "quest", "xyz", "top", "site", "online", "info", "click"}
 LURE_HOST_WORDS = ("support", "pay", "verify", "secure", "login", "billing", "refund", "help", "account",
-                   "update", "unlock", "service", "customs", "claim", "wallet", "confirm")
+                   "update", "unlock", "service", "customs", "claim", "wallet", "confirm",
+                   # كلمات بتتكرر في دومينات النصب المصري اللي وصلت فعلاً: تحفيز/تفعيل/جوايز/رسوم/تنبيه
+                   "activation", "activate", "release", "winner", "gift", "fee", "fees", "alert",
+                   "recharge", "prize", "bonus", "delivery", "suspend", "blocked", "verification")
+
+
+# أسماء خدمات/بنوك مصرية بتتقلد في الدومينات: بتسمح بالاسم المفرد (cib-secure.site) بدل الاسم المركّب.
+LURE_BRAND_WORDS = ("cib", "nbe", "banque", "bank", "vodafone", "etisalat", "orange", "amazon", "aramex",
+                    "fawry", "apple", "eehc", "instapay", "paymob", "jumia", "post", "we ", "etisalat")
 
 
 def abused_tld_lure(urls: list[str]) -> str | None:
-    """A link on an abused cheap TLD whose host carries a support/pay/verify style word."""
+    """A link on an abused cheap TLD whose host carries a support/pay/verify style word.
+
+    الدومين المسجّل المعروف (بنك/شركة حقيقية) مستثنى: الاسم الحقيقي على امتداد رخيص مش نصب.
+    """
+    known = set(_load_known_domains())
     for u in urls:
         ext = tldextract.extract(u)
-        if ext.suffix.lower() in ABUSED_LURE_TLDS:
-            host = f"{ext.subdomain}.{ext.domain}".lower()
-            if any(w in host for w in LURE_HOST_WORDS):
-                return f"{ext.domain}.{ext.suffix}".lower()
+        if ext.suffix.lower() not in ABUSED_LURE_TLDS:
+            continue
+        registered = f"{ext.domain}.{ext.suffix}".lower()
+        if registered in known:
+            continue
+        # دومين من كلمة واحدة على امتداد رخيص ("account.online") مش دليل كفاية:
+        # النصب بيبني اسم مركّب (brand + إجراء) زي cib-secure-update.site أو customs-release-eg.info.
+        label = ext.domain.lower()
+        if len([p for p in label.split("-") if p]) < 2 and not any(b in label for b in LURE_BRAND_WORDS):
+            continue
+        host = f"{ext.subdomain}.{label}".lower()
+        if any(w in host for w in LURE_HOST_WORDS):
+            return registered
     return None
 
 
@@ -235,7 +257,7 @@ def sms_context_findings(text: str, urls: list[str], findings: list[dict]) -> li
         out.append({"rule": "SMS_MONEY_LINK", "detail": "مبلغ مالي مع لينك عليه مؤشرات خطورة مستقلة", "weight": 10})
     hit = abused_tld_lure(urls) if urls else None
     if hit:
-        out.append({"rule": "SMS_ABUSED_TLD_LURE", "detail": f"الرابط على امتداد كتير بيستخدم في التصيد ({hit}) واسم الدومين فيه كلمة دعم/دفع/تحقق", "weight": 30})
+        out.append({"rule": "SMS_ABUSED_TLD_LURE", "detail": f"الرابط على امتداد كتير بيستخدم في التصيد ({hit}) واسم الدومين فيه كلمة دعم/دفع/تحقق", "weight": 40})
     out.extend(eg_context_findings(text, urls))
     # نصب بالعربي برقم تليفون بدل لينك: طبقة منفصلة تتقاس لوحدها
     out.extend(phone_smishing_findings(text))
